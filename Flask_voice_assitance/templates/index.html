@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Assistant</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; display: flex; justify-content: center; align-items: center; text-align: center; min-height: 100vh; background-color: #f0f2f5; margin: 0; }
+        .container { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        h1 { color: #333; }
+        #listenBtn { background-color: #007bff; color: white; border: none; padding: 15px 30px; font-size: 18px; border-radius: 8px; cursor: pointer; transition: background-color 0.3s, transform 0.1s; }
+        #listenBtn:hover { background-color: #0056b3; }
+        #listenBtn:active { transform: scale(0.98); }
+        #listenBtn.listening { background-color: #dc3545; }
+        #status { margin-top: 20px; font-size: 16px; color: #555; min-height: 24px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Voice Assistant</h1>
+        <p>Click the button and speak your command.</p>
+        <button id="listenBtn">Start Listening</button>
+        <div id="status">Try "What time is it?" or "Search for the weather".</div>
+    </div>
+
+    <script>
+        const listenBtn = document.getElementById('listenBtn');
+        const statusDiv = document.getElementById('status');
+
+        // Check for browser support for the Web Speech API
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            statusDiv.textContent = "Sorry, your browser does not support Speech Recognition.";
+            listenBtn.disabled = true;
+        } else {
+            const recognition = new SpeechRecognition();
+            recognition.continuous = false; // Stop listening after one command
+            recognition.lang = 'en-US';
+            recognition.interimResults = false;
+
+            listenBtn.addEventListener('click', () => {
+                statusDiv.textContent = 'Listening...';
+                listenBtn.textContent = 'Listening...';
+                listenBtn.classList.add('listening');
+                recognition.start();
+            });
+
+            // Fired when the listening stops
+            recognition.onend = () => {
+                listenBtn.textContent = 'Start Listening';
+                listenBtn.classList.remove('listening');
+            };
+
+            // Fired when speech is successfully recognized
+            recognition.onresult = async (event) => {
+                const command = event.results[0][0].transcript;
+                statusDiv.textContent = `You said: "${command}"`;
+
+                // Send the command to the Flask backend
+                try {
+                    const response = await fetch('/process-command', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ command: command })
+                    });
+                    const data = await response.json();
+                    handleAction(data);
+                } catch (error) {
+                    console.error('Error:', error);
+                    statusDiv.textContent = 'Error communicating with the server.';
+                }
+            };
+
+            // Fired on error
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error', event.error);
+                statusDiv.textContent = 'Error in recognition: ' + event.error;
+            };
+
+            // This function processes the JSON response from Flask
+            function handleAction(data) {
+                console.log('Received action:', data);
+                statusDiv.textContent = `Action: ${data.message}`;
+
+                if (data.action === 'open_url') {
+                    window.open(data.url, '_blank');
+                } else if (data.action === 'talk') {
+                    // For a more advanced version, you could use SpeechSynthesis to speak the message
+                }
+            }
+        }
+    </script>
+</body>
+</html>
